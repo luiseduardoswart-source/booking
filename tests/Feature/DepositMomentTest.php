@@ -96,6 +96,63 @@ class DepositMomentTest extends TestCase
             ->assertSee('€ 340,00');
     }
 
+    /**
+     * Without a down payment nothing is paid when booking, not even a deposit
+     * "right after booking": that request goes out once the booking is
+     * confirmed. The pages and the email say the same.
+     */
+    public function test_without_a_down_payment_nothing_says_the_guest_pays_when_booking(): void
+    {
+        $accommodation = $this->accommodation(['deposit_moment' => 'booking', 'down_payment_percentage' => 0]);
+        $stay = ['arrival' => today()->addDays(60)->toDateString(), 'departure' => today()->addDays(63)->toDateString(), 'guests' => 2];
+        $form = "/{$accommodation->slug}/book";
+        $note = 'The deposit of :amount is not part of the price. You pay it separately once your booking is confirmed: you receive a link by email. You get it back after your stay.';
+
+        $this->get($form.'?'.http_build_query($stay))->assertOk()
+            ->assertSee(__('Confirm booking'))
+            ->assertSee(__('You do not pay anything now.'))
+            ->assertSee(__($note, ['amount' => '€ 250,00']))
+            ->assertDontSee(__('To pay now'))
+            ->assertDontSee(__('Confirm and pay down payment (:amount)', ['amount' => '€ 250,00']))
+            ->assertDontSee(__('You will be redirected to our secure payment environment.'));
+
+        $confirmation = $this->post($form, [...$stay, 'name' => 'Jan Jansen', 'email' => 'jan@example.com', 'terms' => '1'])
+            ->assertRedirectContains('/confirmation')->headers->get('Location');
+        $booking = Booking::sole();
+        $this->assertSame(0, $booking->payments()->count());
+        $this->get($confirmation)->assertOk()->assertDontSee('€ 0,00');
+
+        $mail = Mail::queued(BookingMail::class, fn (BookingMail $mail) => $mail->type === MailType::Confirmation)->sole();
+        $this->assertStringNotContainsString('0,00.', strip_tags($mail->render()));
+
+        // And so it happens.
+        $this->assertFalse($this->depositRequested($booking));
+        $booking->update(['status' => BookingStatus::Confirmed]);
+        $this->artisan('mails:send-scheduled')->assertSuccessful();
+        $this->assertTrue($this->depositRequested($booking));
+
+        // The same with booking requests, where accepting asks for no payment.
+        $this->app->instance(PaymentProvider::class, new \App\Payments\ManualProvider);
+        $later = ['arrival' => today()->addDays(90)->toDateString(), 'departure' => today()->addDays(93)->toDateString(), 'guests' => 2];
+        $this->get($form.'?'.http_build_query($later))->assertOk()
+            ->assertSee(__('Send booking request'))
+            ->assertSee(__($note, ['amount' => '€ 250,00']))
+            ->assertDontSee(__('To pay after we accept'));
+
+        // With a down payment, the page, the confirmation and the email do name it.
+        $this->app->instance(PaymentProvider::class, $this->provider);
+        $accommodation->update(['down_payment_percentage' => 30]);
+        $this->get($form.'?'.http_build_query($later))->assertOk()
+            ->assertSee(__('Confirm and pay down payment (:amount)', ['amount' => '€ 340,00']))
+            ->assertSee(__('You will be redirected to our secure payment environment.'));
+        $paid = $this->booking($accommodation->refresh(), 120);
+        $this->get($paid->signedLink('bookings.confirmation'))->assertOk()->assertSee('€ 90,00');
+        $this->assertStringContainsString(
+            __('The down payment is :amount.', ['amount' => '€ 90,00']),
+            strip_tags((new BookingMail($paid, MailType::Confirmation))->render()),
+        );
+    }
+
     public function test_right_after_booking_the_deposit_goes_in_the_same_checkout(): void
     {
         $booking = $this->booking($this->accommodation(['deposit_moment' => 'booking']));

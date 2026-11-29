@@ -34,7 +34,9 @@
 @endif
 
 @if ($booking->down_payment_cents < $booking->total_cents)
+@if ($booking->down_payment_cents > 0)
 {{ __('The down payment is :amount.', ['amount' => \App\Support\Money::format($booking->down_payment_cents, $booking->currency)]) }}
+@endif
 {{ __('The balance of :amount is due before arrival.', ['amount' => \App\Support\Money::format($booking->total_cents - $booking->down_payment_cents, $booking->currency)]) }}
 @endif
 

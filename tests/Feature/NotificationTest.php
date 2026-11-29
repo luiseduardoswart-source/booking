@@ -91,11 +91,11 @@ class NotificationTest extends TestCase
         $this->assertSame(1, $this->confirmationsFor($booking));
     }
 
-    public function test_with_nothing_to_pay_online_the_confirmation_goes_out_right_away(): void
+    public function test_without_a_key_a_booking_the_owner_made_is_confirmed_after_the_id_check(): void
     {
-        // Online payment is not set up (no key): the guest lands on the
-        // confirmation page. With a key, a checkout that cannot be made is a
-        // failure instead (ReleaseUnpaidBookingsTest).
+        // A booking from the admin holds no dates and stands whatever happens
+        // to the payment. One made on the site never stands without its
+        // payment (ReleaseUnpaidBookingsTest).
         $this->app->instance(PaymentProvider::class, new class extends FakeProvider
         {
             public function isConfigured(): bool

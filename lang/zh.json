@@ -2123,5 +2123,11 @@
     "Pay after we accept": "接受后付款",
     "You send a request without paying. Once we accept it, you receive how to pay.": "您发送请求时无需付款。我们接受后，您将收到付款方式。",
     "The deposit of :amount is not part of the price, but you pay it together with your first payment. You get it back after your stay.": ":amount 的押金不包含在价格中，但需与首笔付款一起支付。入住结束后退还。",
-    "Bank transfer": "银行转账"
+    "Bank transfer": "银行转账",
+    "Booking online is not possible at the moment. Please contact us to book.": "目前无法在线预订。请联系我们进行预订。",
+    "Guests cannot book yet": "房客目前无法预订",
+    "There is no key for :provider, so nobody can pay. As long as that is so, guests cannot book accommodations with a down payment on the website. Fill in the key under Settings → Keys, or choose \"No payment provider\" there to work with booking requests.": "未设置 :provider 的密钥，因此无法付款。在此期间，房客无法在网站上预订需要支付定金的房源。请在“设置 → Keys”中填写密钥，或在那里选择“无支付服务商”，改用预订请求。",
+    "Confirm booking": "确认预订",
+    "You do not pay anything now.": "您现在无需付款。",
+    "The deposit of :amount is not part of the price. You pay it separately once your booking is confirmed: you receive a link by email. You get it back after your stay.": ":amount 的押金不包含在价格中。预订确认后单独支付：您将通过电子邮件收到付款链接。入住结束后退还。"
 }

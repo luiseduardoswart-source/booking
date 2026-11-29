@@ -119,7 +119,7 @@ rental business.
   payment is closed and the booking is cancelled, so nobody can fill your
   calendar with bookings that are never paid. Whoever paid in time stays
   booked. Bookings you make yourself, bookings through the API and bookings
-  without an online payment never expire. Note: a guest who pays by bank
+  without a down payment never expire. Note: a guest who pays by bank
   transfer through Mollie must also finish within those 60 minutes.
 - **Booking requests without a payment provider** (optional, for example when
   you have no registered business): a request holds its dates for 24 hours (1 to
@@ -310,7 +310,8 @@ English ones.
    (KvK). A test key works without an approved account, so it does not prove
    that you can take real payments. No account possible? Choose **No payment
    provider** and fill in **How guests pay**: see "Booking requests without a
-   payment provider" below.
+   payment provider" below. With Mollie or Stripe but no key, guests cannot
+   book accommodations with a down payment.
 5. **Accommodations:** set your defaults, then add your first accommodation, or
    import it from a link.
 
@@ -456,6 +457,12 @@ At the next login you set it up again.
   test key, guests book without paying real money. The dashboard shows
   **Payments are in test mode** until the live key is filled in under
   **Settings → Keys**.
+- **No key, no booking.** While Mollie or Stripe has no key, guests cannot
+  book accommodations with a down payment on the website: the page asks them
+  to contact you, and the dashboard shows **Guests cannot book yet**. If the
+  key disappears while a guest is booking, the booking is not confirmed and
+  gives its dates back. Accommodations without a down payment (0%) can still
+  be booked, and so can everything you book yourself or through the API.
 - **A down payment does not open the door.** The check-in instructions and
   the door code are only sent once the stay is paid in full. A booking you
   confirmed yourself, with nothing paid on the website (cash or bank

@@ -14,7 +14,7 @@
         ]) !!}
     </x-slot:head>
 
-    @php $photos = $property->gallery(); @endphp
+    @php $photos = $property->gallery(); $bookable = $property->bookableOnline(); @endphp
 
     {{-- Photo presentation: can be overridden per layout template --}}
     @include('site.properties.partials.hero')
@@ -110,6 +110,7 @@
                             </div>
                         </div>
                     @endif
+                    @if ($bookable)
                     <div class="flex items-start gap-4">
                         <x-site-icon name="credit-card" class="h-7 w-7 shrink-0 text-stone-700" />
                         <div>
@@ -122,6 +123,7 @@
                             @endif
                         </div>
                     </div>
+                    @endif
                     @endif
                 </div>
 
@@ -257,13 +259,21 @@
                                 class="left-1/2 top-full -translate-x-1/2 lg:left-auto lg:right-0 lg:translate-x-0" />
                         </div>
 
-                        <button type="submit" id="book_button"
+                        <button type="submit" id="book_button" @disabled(! $bookable)
                                 class="mt-4 w-full rounded-xl button-accent bg-gradient-to-r from-rose-600 to-pink-600 px-4 py-3.5 font-semibold text-white transition hover:from-rose-700 hover:to-pink-700 disabled:cursor-not-allowed disabled:opacity-40">
                             {{ \App\Payments\ManualProvider::active() ? __('Request to book') : __('Reserve') }}
                         </button>
-                        <p class="mt-2 text-center text-sm text-stone-500">{{ __('You won\'t be charged yet') }}</p>
+                        @if ($bookable)
+                            <p class="mt-2 text-center text-sm text-stone-500">{{ __('You won\'t be charged yet') }}</p>
+                        @else
+                            <p class="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-stone-700">
+                                {{ __('Booking online is not possible at the moment. Please contact us to book.') }}
+                                <a href="{{ \App\Support\LocalizedUrl::contact() }}" class="underline hover:text-rose-600">{{ __('Contact') }}</a>
+                            </p>
+                        @endif
 
-                        <div id="price_error" class="mt-3 hidden rounded-lg bg-red-50 p-3 text-sm text-red-700"></div>
+                        {{-- Also why a link to the booking page was refused, until new dates are chosen. --}}
+                        <div id="price_error" class="mt-3 {{ $errors->any() ? '' : 'hidden' }} rounded-lg bg-red-50 p-3 text-sm text-red-700">{{ implode(' ', $errors->all()) }}</div>
                         <div id="price_overview" class="mt-4 hidden space-y-2 text-sm"></div>
                     </form>
                 </div>
@@ -453,11 +463,11 @@
                         .map(l => `<div class="flex justify-between"><span class="text-stone-600 underline decoration-stone-300 underline-offset-2">${text(l.label)}</span><span>${euro(l.amount_cents)}</span></div>`)
                         .join('')
                         + `<div class="mt-2 flex justify-between border-t border-stone-200 pt-3 text-base font-semibold"><span>{{ __('Total') }}</span><span>${euro(json.quote.total_cents)}</span></div>`
-                        + (json.quote.down_payment_cents < json.quote.total_cents
+                        + (json.quote.down_payment_cents > 0 && json.quote.down_payment_cents < json.quote.total_cents
                             ? `<div class="flex justify-between text-stone-500"><span>{{ \App\Payments\ManualProvider::active() ? __('Down payment, after we accept') : __('Due now (down payment)') }}</span><span>${euro(json.quote.down_payment_cents)}</span></div>`
                             : '');
                     overview.classList.remove('hidden');
-                    button.disabled = false;
+                    button.disabled = @json(! $bookable);
                 } catch {
                     // fail silently; the server validates anyway
                 }

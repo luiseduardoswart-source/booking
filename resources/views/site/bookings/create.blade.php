@@ -101,9 +101,12 @@
 
                 <button type="submit"
                         class="w-full rounded-xl button-accent bg-gradient-to-r from-rose-600 to-pink-600 px-4 py-3 font-semibold text-white transition hover:from-rose-700 hover:to-pink-700">
-                    @php($depositNow = $property->depositAtBooking() ? $quote->depositCents : 0)
+                    {{-- A deposit "right after booking" goes along with the down payment; without one, nothing is paid now. --}}
+                    @php($depositNow = $quote->downPaymentCents > 0 && $property->depositAtBooking() ? $quote->depositCents : 0)
                     @if ($byRequest)
                         {{ __('Send booking request') }}
+                    @elseif ($quote->downPaymentCents === 0)
+                        {{ __('Confirm booking') }}
                     @elseif ($quote->downPaymentCents < $quote->totalCents)
                         {{ __('Confirm and pay down payment (:amount)', ['amount' => \App\Support\Money::format($quote->downPaymentCents + $depositNow, $quote->currency)]) }}
                     @else
@@ -113,6 +116,8 @@
                 <p class="text-center text-xs text-stone-400">
                     @if ($byRequest)
                         {{ trans_choice('{1} You do not pay anything yet. We answer within 1 hour; after that you receive how to pay.|[2,*] You do not pay anything yet. We answer within :count hours; after that you receive how to pay.', \App\Payments\ManualProvider::requestHours()) }}
+                    @elseif ($quote->downPaymentCents === 0)
+                        {{ __('You do not pay anything now.') }}
                     @else
                         {{ __('You will be redirected to our secure payment environment.') }}
                     @endif
@@ -160,7 +165,9 @@
                     @if ($quote->depositCents > 0)
                         @php($depositAmount = \App\Support\Money::format($quote->depositCents, $quote->currency))
                         <p class="mt-4 rounded-lg bg-stone-50 p-3 text-xs text-stone-600">
-                            @if ($property->depositAtBooking() && $byRequest)
+                            @if ($property->depositAtBooking() && $depositNow === 0)
+                                {{ __('The deposit of :amount is not part of the price. You pay it separately once your booking is confirmed: you receive a link by email. You get it back after your stay.', ['amount' => $depositAmount]) }}
+                            @elseif ($property->depositAtBooking() && $byRequest)
                                 {{ __('The deposit of :amount is not part of the price, but you pay it together with your first payment. You get it back after your stay.', ['amount' => $depositAmount]) }}
                             @elseif ($property->depositAtBooking())
                                 {{ __('The deposit of :amount is not part of the price, but you pay it now together with your booking. You get it back after your stay.', ['amount' => $depositAmount]) }}

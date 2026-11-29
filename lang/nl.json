@@ -2134,5 +2134,11 @@
     "Pay after we accept": "Betalen nadat we accepteren",
     "You send a request without paying. Once we accept it, you receive how to pay.": "Je stuurt een aanvraag zonder te betalen. Zodra we die accepteren, hoor je hoe je betaalt.",
     "The deposit of :amount is not part of the price, but you pay it together with your first payment. You get it back after your stay.": "De borg van :amount zit niet in de prijs, maar je betaalt hem samen met je eerste betaling. Je krijgt hem na je verblijf terug.",
-    "Bank transfer": "Overboeking"
+    "Bank transfer": "Overboeking",
+    "Booking online is not possible at the moment. Please contact us to book.": "Online boeken is op dit moment niet mogelijk. Neem contact met ons op om te boeken.",
+    "Guests cannot book yet": "Gasten kunnen nog niet boeken",
+    "There is no key for :provider, so nobody can pay. As long as that is so, guests cannot book accommodations with a down payment on the website. Fill in the key under Settings → Keys, or choose \"No payment provider\" there to work with booking requests.": "Er is geen sleutel voor :provider, dus niemand kan betalen. Zolang dat zo is, kunnen gasten accommodaties met een aanbetaling niet boeken op de website. Vul de sleutel in bij Instellingen → Keys, of kies daar \"Geen betaalprovider\" om met boekingsaanvragen te werken.",
+    "Confirm booking": "Boeking bevestigen",
+    "You do not pay anything now.": "Je betaalt nu niets.",
+    "The deposit of :amount is not part of the price. You pay it separately once your booking is confirmed: you receive a link by email. You get it back after your stay.": "De borg van :amount zit niet in de prijs. Je betaalt hem apart zodra je boeking bevestigd is: je krijgt een link per mail. Je krijgt hem na je verblijf terug."
 }

@@ -29,6 +29,12 @@ class AccessCodeTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        \App\Models\Setting::set('payments', 'provider', 'fake'); // without one, nobody can book
+    }
+
     private function field(string $key): string
     {
         return '<span data-type="mergeTag" data-id="'.$key.'"></span>';

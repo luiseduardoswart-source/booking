@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Coupon;
 use App\Models\Property;
+use App\Models\Setting;
 use App\Support\EnvFile;
 use App\Support\SiteLayouts;
 use App\Support\SiteUrl;
@@ -21,6 +22,12 @@ use Tests\TestCase;
 class PublicSiteHardeningTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Setting::set('payments', 'provider', 'fake'); // without one, nobody can book
+    }
 
     private function accommodation(): Property
     {

@@ -26,6 +26,7 @@ class SeoTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        \App\Models\Setting::set('payments', 'provider', 'fake'); // without one, nobody can book
         $this->withoutVite();
 
         // English is the default language here: its addresses have no prefix.

@@ -18,6 +18,7 @@ class CouponTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        \App\Models\Setting::set('payments', 'provider', 'fake'); // without one, nobody can book
         Mail::fake();
     }
 

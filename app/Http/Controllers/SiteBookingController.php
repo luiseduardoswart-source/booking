@@ -23,6 +23,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 class SiteBookingController extends Controller
@@ -50,16 +51,27 @@ class SiteBookingController extends Controller
     ): View|RedirectResponse {
         abort_unless($property->active, 404);
 
-        $validated = $request->validate([
-            'arrival' => Booking::arrivalRule(),
-            'departure' => Booking::departureRule(),
-            'guests' => ['required', 'integer', 'min:1'],
-            'adults' => ['nullable', 'integer', 'min:1'],
-            'children' => ['nullable', 'integer', 'min:0'],
-            'infants' => $property->babyRule(),
-            'pets' => $property->petsRule(),
-            'coupon' => ['nullable', 'string', 'max:50'],
-        ], [...$property->guestsNotifications(), ...Booking::arrivalNotification()]);
+        // Its page says that booking is not possible now, and how to contact the owner.
+        if (! $property->bookableOnline()) {
+            return redirect()->to(self::bookingCard($property));
+        }
+
+        try {
+            $validated = $request->validate([
+                'arrival' => Booking::arrivalRule(),
+                'departure' => Booking::departureRule(),
+                'guests' => ['required', 'integer', 'min:1'],
+                'adults' => ['nullable', 'integer', 'min:1'],
+                'children' => ['nullable', 'integer', 'min:0'],
+                'infants' => $property->babyRule(),
+                'pets' => $property->petsRule(),
+                'coupon' => ['nullable', 'string', 'max:50'],
+            ], [...$property->guestsNotifications(), ...Booking::arrivalNotification()]);
+        } catch (ValidationException $e) {
+            // Not to the previous page: that can be this very page (reloaded
+            // after the arrival date has passed), and so on for ever.
+            throw $e->redirectTo(self::bookingCard($property));
+        }
 
         $arrival = CarbonImmutable::parse($validated['arrival']);
         $departure = CarbonImmutable::parse($validated['departure']);
@@ -68,7 +80,7 @@ class SiteBookingController extends Controller
 
         if (! $result->available) {
             return redirect()
-                ->to(\App\Support\LocalizedUrl::of($property))
+                ->to(self::bookingCard($property))
                 ->withErrors(['availability' => implode(' ', $result->reasons)]);
         }
 
@@ -79,7 +91,7 @@ class SiteBookingController extends Controller
             $quote = $pricing->quote($property, $arrival, $departure, (int) $validated['guests'], (int) ($validated['pets'] ?? 0), $coupon);
         } catch (InvalidArgumentException $e) {
             return redirect()
-                ->to(\App\Support\LocalizedUrl::of($property))
+                ->to(self::bookingCard($property))
                 ->withErrors(['availability' => $e->getMessage()]);
         }
 
@@ -102,6 +114,12 @@ class SiteBookingController extends Controller
                 'pets' => $validated['pets'] ?? 0,
             ],
         ]);
+    }
+
+    /** Where the dates are chosen: that part of the page shows why a booking was refused. */
+    private static function bookingCard(Property $property): string
+    {
+        return \App\Support\LocalizedUrl::of($property).'#booking_card';
     }
 
     /**
@@ -172,6 +190,10 @@ class SiteBookingController extends Controller
     public function store(Request $request, Property $property, BookingEngine $bookings, PaymentEngine $payments, NotificationEngine $notifications): RedirectResponse
     {
         abort_unless($property->active, 404);
+
+        if (! $property->bookableOnline()) {
+            return redirect()->to(self::bookingCard($property));
+        }
 
         $byRequest = ManualProvider::active();
         $requestsToday = 'booking-requests:'.$request->ip();

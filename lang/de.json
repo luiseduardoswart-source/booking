@@ -2123,5 +2123,11 @@
     "Pay after we accept": "Zahlung nach unserer Annahme",
     "You send a request without paying. Once we accept it, you receive how to pay.": "Sie senden eine Anfrage, ohne zu bezahlen. Sobald wir sie annehmen, erfahren Sie, wie Sie bezahlen.",
     "The deposit of :amount is not part of the price, but you pay it together with your first payment. You get it back after your stay.": "Die Kaution von :amount ist nicht im Preis enthalten, aber Sie zahlen sie zusammen mit Ihrer ersten Zahlung. Sie erhalten sie nach Ihrem Aufenthalt zurück.",
-    "Bank transfer": "Überweisung"
+    "Bank transfer": "Überweisung",
+    "Booking online is not possible at the moment. Please contact us to book.": "Eine Online-Buchung ist derzeit nicht möglich. Bitte kontaktieren Sie uns, um zu buchen.",
+    "Guests cannot book yet": "Gäste können noch nicht buchen",
+    "There is no key for :provider, so nobody can pay. As long as that is so, guests cannot book accommodations with a down payment on the website. Fill in the key under Settings → Keys, or choose \"No payment provider\" there to work with booking requests.": "Es gibt keinen Schlüssel für :provider, daher kann niemand bezahlen. Solange das so ist, können Gäste Unterkünfte mit Anzahlung nicht auf der Website buchen. Tragen Sie den Schlüssel unter Einstellungen → Keys ein oder wählen Sie dort „Kein Zahlungsanbieter“, um mit Buchungsanfragen zu arbeiten.",
+    "Confirm booking": "Buchung bestätigen",
+    "You do not pay anything now.": "Sie bezahlen jetzt nichts.",
+    "The deposit of :amount is not part of the price. You pay it separately once your booking is confirmed: you receive a link by email. You get it back after your stay.": "Die Kaution von :amount ist nicht im Preis enthalten. Sie zahlen sie separat, sobald Ihre Buchung bestätigt ist: Sie erhalten einen Link per E-Mail. Sie erhalten sie nach Ihrem Aufenthalt zurück."
 }

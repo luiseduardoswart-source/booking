@@ -22,7 +22,7 @@
                     'email' => e($booking->guest_email),
                 ]) !!}
             </p>
-            @if ($booking->payment_status === \App\Enums\PaymentStatus::Unpaid)
+            @if ($booking->payment_status === \App\Enums\PaymentStatus::Unpaid && $booking->down_payment_cents > 0)
                 <p class="mt-3 text-stone-600">
                     {!! __($booking->paysInFull()
                         ? 'We will send you a payment link for the amount of <strong>:amount</strong> as soon as possible.'

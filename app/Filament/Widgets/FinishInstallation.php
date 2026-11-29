@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Filament\Pages\Settings;
+use App\Models\Property;
 use App\Payments\ManualProvider;
 use App\Payments\PaymentProvider;
 use App\Support\DatabaseUpdater;
@@ -83,6 +84,16 @@ class FinishInstallation extends Widget
             $steps[] = [
                 'title' => __('Payments are in test mode'),
                 'text' => __('The payment provider is the test provider or uses a test key: guests can book without paying real money. Before real guests book, choose Mollie or Stripe under Settings → Keys and fill in the live key.'),
+                'link' => Settings::getUrl(),
+                'button' => __('Go to settings'),
+            ];
+        }
+
+        // No key: guests cannot book a stay with a down payment.
+        if (! $payments->isConfigured() && Property::query()->where('active', true)->get()->contains(fn (Property $property): bool => ! $property->bookableOnline())) {
+            $steps[] = [
+                'title' => __('Guests cannot book yet'),
+                'text' => __('There is no key for :provider, so nobody can pay. As long as that is so, guests cannot book accommodations with a down payment on the website. Fill in the key under Settings → Keys, or choose "No payment provider" there to work with booking requests.', ['provider' => ucfirst($payments->name())]),
                 'link' => Settings::getUrl(),
                 'button' => __('Go to settings'),
             ];

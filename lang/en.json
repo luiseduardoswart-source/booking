@@ -2134,5 +2134,11 @@
     "Pay after we accept": "Pay after we accept",
     "You send a request without paying. Once we accept it, you receive how to pay.": "You send a request without paying. Once we accept it, you receive how to pay.",
     "The deposit of :amount is not part of the price, but you pay it together with your first payment. You get it back after your stay.": "The deposit of :amount is not part of the price, but you pay it together with your first payment. You get it back after your stay.",
-    "Bank transfer": "Bank transfer"
+    "Bank transfer": "Bank transfer",
+    "Booking online is not possible at the moment. Please contact us to book.": "Booking online is not possible at the moment. Please contact us to book.",
+    "Guests cannot book yet": "Guests cannot book yet",
+    "There is no key for :provider, so nobody can pay. As long as that is so, guests cannot book accommodations with a down payment on the website. Fill in the key under Settings → Keys, or choose \"No payment provider\" there to work with booking requests.": "There is no key for :provider, so nobody can pay. As long as that is so, guests cannot book accommodations with a down payment on the website. Fill in the key under Settings → Keys, or choose \"No payment provider\" there to work with booking requests.",
+    "Confirm booking": "Confirm booking",
+    "You do not pay anything now.": "You do not pay anything now.",
+    "The deposit of :amount is not part of the price. You pay it separately once your booking is confirmed: you receive a link by email. You get it back after your stay.": "The deposit of :amount is not part of the price. You pay it separately once your booking is confirmed: you receive a link by email. You get it back after your stay."
 }

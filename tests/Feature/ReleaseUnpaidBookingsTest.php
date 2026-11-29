@@ -3,8 +3,12 @@
 namespace Tests\Feature;
 
 use App\Engines\BookingEngine;
+use App\Engines\PaymentEngine;
 use App\Enums\BookingStatus;
+use App\Enums\MailType;
 use App\Enums\PaymentTransactionStatus;
+use App\Filament\Widgets\FinishInstallation;
+use App\Mail\BookingMail;
 use App\Models\Booking;
 use App\Models\Coupon;
 use App\Models\Property;
@@ -132,20 +136,123 @@ class ReleaseUnpaidBookingsTest extends TestCase
         $this->assertSame(BookingStatus::New, $booking->status);
     }
 
-    public function test_without_an_online_payment_the_booking_stands_and_never_expires(): void
+    private function useProvider(string $name): void
     {
-        // Mollie chosen but no key set yet: no online payment, the guest gets
-        // the confirmation and the booking stands.
-        Setting::set('payments', 'provider', 'mollie');
+        Setting::set('payments', 'provider', $name);
         $this->app->forgetInstance(PaymentProvider::class);
+        $this->app->forgetInstance(PaymentEngine::class);
+    }
 
+    private function assertNoConfirmation(): void
+    {
+        Mail::assertNotQueued(BookingMail::class, fn (BookingMail $mail): bool => $mail->type === MailType::Confirmation);
+    }
+
+    /**
+     * Mollie or Stripe chosen but no key filled in (or the key cannot be read
+     * any more): before, every booking stood without a payment and never
+     * expired.
+     */
+    public function test_without_a_key_nobody_books_a_stay_with_a_down_payment(): void
+    {
+        $dates = ['arrival' => today()->addDays(40)->toDateString(), 'departure' => today()->addDays(43)->toDateString(), 'guests' => 2];
+        $refusal = __('Booking online is not possible at the moment. Please contact us to book.', [], 'en');
+        $step = fn (): ?array => collect(FinishInstallation::steps())->firstWhere('title', __('Guests cannot book yet'));
+
+        foreach (['mollie', 'stripe'] as $provider) {
+            $this->useProvider($provider);
+
+            // The page says so, and the button stays off.
+            $this->get('/en/beach-house')->assertOk()
+                ->assertSee($refusal)
+                ->assertDontSee('Secure online payment')
+                ->assertSee('id="book_button" disabled', false)
+                ->assertDontSee('button.disabled = false;', false);
+
+            // Nor with a link straight to the form, or by posting it.
+            $this->get('/beach-house/book?'.http_build_query($dates))->assertRedirect(\App\Support\LocalizedUrl::of($this->property).'#booking_card');
+            $this->post('/beach-house/book', [...$dates, 'name' => 'Jan Jansen', 'email' => 'jan@example.com', 'terms' => '1'])
+                ->assertRedirect(\App\Support\LocalizedUrl::of($this->property).'#booking_card');
+
+            $this->assertSame(0, Booking::count());
+            $this->assertStringContainsString(ucfirst($provider), $step()['text']);
+        }
+
+        Mail::assertNothingQueued();
+
+        // The same booking once payments work.
+        $this->useProvider('fake');
+        $this->get('/en/beach-house')->assertOk()
+            ->assertDontSee($refusal)
+            ->assertSee('Secure online payment')
+            ->assertDontSee('id="book_button" disabled', false)
+            ->assertSee('button.disabled = false;', false);
+        $this->get('/beach-house/book?'.http_build_query($dates))->assertOk();
+        $this->assertNotNull($this->bookOnTheSite()->hold_until);
+        $this->assertNull($step());
+    }
+
+    /** A link that can no longer be booked (an old email, a bookmark) says why, next to the dates. */
+    public function test_a_link_that_cannot_be_booked_says_why_on_the_page(): void
+    {
+        $card = \App\Support\LocalizedUrl::of($this->property, 'en').'#booking_card';
+        $link = fn (int $from, array $extra = []): string => url('/beach-house/book?'.http_build_query([
+            'arrival' => today()->addDays($from)->toDateString(), 'departure' => today()->addDays($from + 3)->toDateString(), 'guests' => 2, ...$extra,
+        ]));
+
+        // No message without a reason.
+        $this->get('/en/beach-house')->assertOk()->assertSee('id="price_error" class="mt-3 hidden', false);
+
+        $this->bookOnTheSite();
+        $this->get($link(41))->assertRedirect($card);
+        $this->get('/en/beach-house')->assertOk()
+            ->assertSee(__('This period is already (partly) booked.'))
+            ->assertDontSee('id="price_error" class="mt-3 hidden', false);
+
+        // Reloaded after the arrival date has passed: before, the page sent
+        // the visitor back to itself, over and over.
+        $this->get($link(-1), ['Referer' => $link(-1)])->assertRedirect($card);
+        $this->get('/en/beach-house')->assertOk()->assertSee(__('The arrival date is in the past.'));
+
+        $this->get($link(60, ['guests' => 9]))->assertRedirect($card)->assertSessionHasErrors();
+
+        // Free dates open the form as always.
+        $this->get($link(60))->assertOk();
+    }
+
+    public function test_with_nothing_to_pay_first_the_booking_stands_also_without_a_key(): void
+    {
+        $this->useProvider('mollie');
+        $this->property->update(['down_payment_percentage' => 0]);
+
+        $this->get('/en/beach-house')->assertOk()->assertSee('button.disabled = false;', false);
+        $this->assertNull(collect(FinishInstallation::steps())->firstWhere('title', __('Guests cannot book yet')));
         $booking = $this->bookOnTheSite();
 
         $this->assertNull($booking->hold_until);
+        Mail::assertQueued(BookingMail::class, fn (BookingMail $mail): bool => $mail->type === MailType::Confirmation);
 
         $this->travel(2)->days();
         $this->artisan('bookings:release-unpaid')->assertSuccessful();
         $this->assertSame(BookingStatus::New, $booking->refresh()->status);
+    }
+
+    /** For example: the owner empties the key while the guest does the ID check. */
+    public function test_a_key_that_disappears_during_a_booking_does_not_confirm_it(): void
+    {
+        $booking = $this->bookOnTheSite();
+        $booking->payments()->delete();
+        $this->useProvider('mollie');
+
+        $url = app(PaymentEngine::class)->checkoutOrConfirmationUrl($booking);
+
+        $this->assertStringContainsString('/payment-unavailable', $url);
+        $this->assertNotNull($booking->refresh()->hold_until);
+        $this->assertNoConfirmation();
+
+        $this->travel(Booking::HOLD_MINUTES + 1)->minutes();
+        $this->artisan('bookings:release-unpaid')->assertSuccessful();
+        $this->assertSame(BookingStatus::Cancelled, $booking->refresh()->status);
     }
 
     /**

@@ -203,13 +203,14 @@ class PaymentEngine
     /**
      * Create the down payment link and return the checkout URL.
      *
-     * - Nothing to pay now (no down payment asked), or online payment is not
-     *   set up yet: the booking stands as it is, the payment link follows by
-     *   mail and the guest goes to the confirmation page.
-     * - Online payment is set up but the checkout cannot be made (provider
-     *   down, amount or currency refused): that is no booking that stands.
-     *   No confirmation, the hold stays so the dates come free again, and
-     *   the guest gets a page to try again.
+     * - Nothing to pay now (no down payment asked): the booking stands as it
+     *   is, the payment link follows by mail and the guest goes to the
+     *   confirmation page. The same for a booking the owner made (it holds no
+     *   dates) while online payment is not set up.
+     * - The checkout cannot be made (provider down, amount or currency
+     *   refused, or no key for a booking made on the site): that is no
+     *   booking that stands. No confirmation, the hold stays so the dates
+     *   come free again, and the guest gets a page to try again.
      */
     public function checkoutOrConfirmationUrl(Booking $booking): string
     {
@@ -240,7 +241,10 @@ class PaymentEngine
             if (! $nothingToPay) {
                 report($e);
 
-                if ($this->provider->isConfigured()) {
+                // A site booking never stands unpaid, also without a key: the
+                // page refuses it (Property::bookableOnline), but the key can
+                // disappear while the guest is booking.
+                if ($this->provider->isConfigured() || $booking->hold_until !== null) {
                     return self::unavailableUrl($booking);
                 }
             }

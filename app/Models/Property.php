@@ -7,6 +7,7 @@ use App\Enums\MailType;
 use App\Models\Concerns\GuardedOwnership;
 use App\Models\Concerns\HasTranslatedSlug;
 use App\Models\Concerns\HasTranslations;
+use App\Payments\PaymentProvider;
 use App\Services\PricingServices;
 use App\Support\Money;
 use App\Support\RichText;
@@ -654,6 +655,16 @@ class Property extends Model implements HasMedia
     public function depositAtBooking(): bool
     {
         return $this->effective('deposit_moment') === self::DEPOSIT_AT_BOOKING;
+    }
+
+    /**
+     * Can guests book this on the site? Not when there is a down payment and
+     * the payment provider has no key: nobody could ever pay that booking.
+     */
+    public function bookableOnline(): bool
+    {
+        return (int) $this->effective('down_payment_percentage') === 0
+            || app(PaymentProvider::class)->isConfigured();
     }
 
     /** How the guest checks in; own choice, otherwise the default. */

@@ -25,6 +25,12 @@ class IdentityController extends Controller
     public function start(Request $request, Booking $booking, IdentityVerifier $verifier, PaymentEngine $payments): RedirectResponse|View
     {
         abort_unless($booking->property->idRequired(), 404);
+
+        // Every check costs the owner money: not before the request is accepted.
+        if ($booking->awaitsApproval()) {
+            return redirect()->to($booking->signedLink('bookings.confirmation'));
+        }
+
         $pay = self::paymentType($request);
 
         if ($booking->identity_status === IdentityStatus::Verified) {

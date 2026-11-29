@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Filament\Pages\Settings;
+use App\Payments\ManualProvider;
 use App\Payments\PaymentProvider;
 use App\Support\DatabaseUpdater;
 use App\Support\ScheduledTasks;
@@ -82,6 +83,16 @@ class FinishInstallation extends Widget
             $steps[] = [
                 'title' => __('Payments are in test mode'),
                 'text' => __('The payment provider is the test provider or uses a test key: guests can book without paying real money. Before real guests book, choose Mollie or Stripe under Settings → Keys and fill in the live key.'),
+                'link' => Settings::getUrl(),
+                'button' => __('Go to settings'),
+            ];
+        }
+
+        // Requests without payment details: an accepted guest cannot pay.
+        if ($payments instanceof ManualProvider && ManualProvider::instructions() === null) {
+            $steps[] = [
+                'title' => __('Fill in how guests pay'),
+                'text' => __('The website works with booking requests, but there are no payment details yet. Fill in "How guests pay" under Settings → Keys, or a guest whose request you accept cannot pay.'),
                 'link' => Settings::getUrl(),
                 'button' => __('Go to settings'),
             ];

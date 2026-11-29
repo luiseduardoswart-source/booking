@@ -138,7 +138,9 @@ class IdentityDeadlineEngine
     /**
      * The deposit always (it is not part of the price), the stay only when
      * everything goes back. A refund that fails at the provider is reported
-     * and left to the owner, who has the cancellation notice.
+     * and left to the owner, who has the cancellation notice. So is a bank
+     * transfer: only the owner can send that money back, and the notice
+     * names the amount.
      */
     private function refund(Booking $booking, bool $stayToo): void
     {
@@ -147,7 +149,7 @@ class IdentityDeadlineEngine
             ->where('type', '!=', PaymentType::Refund->value)
             ->get();
 
-        foreach ($paid as $payment) {
+        foreach ($paid->reject(fn (Payment $payment): bool => $payment->isManual()) as $payment) {
             /** @var Payment $payment */
             try {
                 if ($payment->depositHeldCents() > 0) {

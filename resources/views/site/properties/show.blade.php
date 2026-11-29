@@ -113,8 +113,13 @@
                     <div class="flex items-start gap-4">
                         <x-site-icon name="credit-card" class="h-7 w-7 shrink-0 text-stone-700" />
                         <div>
-                            <p class="font-medium text-stone-900">{{ __('Secure online payment') }}</p>
-                            <p class="text-sm text-stone-500">{{ __('You pay securely online, in the protected environment of our payment provider.') }}</p>
+                            @if (\App\Payments\ManualProvider::active())
+                                <p class="font-medium text-stone-900">{{ __('Pay after we accept') }}</p>
+                                <p class="text-sm text-stone-500">{{ __('You send a request without paying. Once we accept it, you receive how to pay.') }}</p>
+                            @else
+                                <p class="font-medium text-stone-900">{{ __('Secure online payment') }}</p>
+                                <p class="text-sm text-stone-500">{{ __('You pay securely online, in the protected environment of our payment provider.') }}</p>
+                            @endif
                         </div>
                     </div>
                     @endif
@@ -254,7 +259,7 @@
 
                         <button type="submit" id="book_button"
                                 class="mt-4 w-full rounded-xl button-accent bg-gradient-to-r from-rose-600 to-pink-600 px-4 py-3.5 font-semibold text-white transition hover:from-rose-700 hover:to-pink-700 disabled:cursor-not-allowed disabled:opacity-40">
-                            {{ __('Reserve') }}
+                            {{ \App\Payments\ManualProvider::active() ? __('Request to book') : __('Reserve') }}
                         </button>
                         <p class="mt-2 text-center text-sm text-stone-500">{{ __('You won\'t be charged yet') }}</p>
 
@@ -339,7 +344,7 @@
             </p>
             <a href="#booking_card" data-book-bar-link
                class="rounded-xl button-accent bg-gradient-to-r from-rose-600 to-pink-600 px-6 py-3 font-semibold text-white transition hover:from-rose-700 hover:to-pink-700">
-                {{ __('Reserve') }}
+                {{ \App\Payments\ManualProvider::active() ? __('Request to book') : __('Reserve') }}
             </a>
         </div>
     </div>
@@ -449,7 +454,7 @@
                         .join('')
                         + `<div class="mt-2 flex justify-between border-t border-stone-200 pt-3 text-base font-semibold"><span>{{ __('Total') }}</span><span>${euro(json.quote.total_cents)}</span></div>`
                         + (json.quote.down_payment_cents < json.quote.total_cents
-                            ? `<div class="flex justify-between text-stone-500"><span>{{ __('Due now (down payment)') }}</span><span>${euro(json.quote.down_payment_cents)}</span></div>`
+                            ? `<div class="flex justify-between text-stone-500"><span>{{ \App\Payments\ManualProvider::active() ? __('Down payment, after we accept') : __('Due now (down payment)') }}</span><span>${euro(json.quote.down_payment_cents)}</span></div>`
                             : '');
                     overview.classList.remove('hidden');
                     button.disabled = false;

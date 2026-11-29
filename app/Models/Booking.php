@@ -23,6 +23,7 @@ use Spatie\Activitylog\Support\LogOptions;
 
 #[Fillable([
     'booking_number', 'property_id', 'status', 'payment_status', 'hold_until',
+    'request_expires_at', 'payment_due_at', 'payment_overdue_at',
     'guest_name', 'guest_email', 'guest_phone',
     'guest_address', 'guest_postal_code', 'guest_city', 'guest_country', 'locale',
     'identity_status', 'identity_session_id', 'identity_overdue_at',
@@ -169,6 +170,24 @@ class Booking extends Model
         return $this->hasOne(Review::class);
     }
 
+    /**
+     * A booking request the owner has not answered yet (a site without a
+     * payment provider, see BookingRequestEngine). Its dates are held, but
+     * nothing can be paid and nothing has been promised.
+     */
+    public function awaitsApproval(): bool
+    {
+        return $this->status === BookingStatus::Pending && $this->request_expires_at !== null;
+    }
+
+    /** An accepted request the guest still has to pay; the payment confirms it. */
+    public function awaitsFirstPayment(): bool
+    {
+        return $this->status === BookingStatus::Pending
+            && $this->request_expires_at === null
+            && $this->payment_due_at !== null;
+    }
+
     /** True while ID verification is required and this booking has not been verified yet. */
     public function identityMissing(): bool
     {
@@ -272,6 +291,16 @@ class Booking extends Model
             ->where(fn (Builder $query) => $query->where('type', PaymentType::Deposit->value)->orWhere('deposit_part_cents', '>', 0))
             ->get()
             ->sum(fn (Payment $payment) => $payment->depositHeldCents());
+    }
+
+    /** What the guest paid by bank transfer and has not got back yet, deposit included: only the owner can return it. */
+    public function bankTransferHeldCents(): int
+    {
+        return (int) $this->payments()
+            ->where('provider', \App\Payments\ManualProvider::NAME)
+            ->where('status', PaymentTransactionStatus::Paid->value)
+            ->get()
+            ->sum(fn (Payment $payment) => $payment->remainingRefundableCents());
     }
 
     /** Bookings without a paid deposit (separately or along with the stay). */
@@ -404,6 +433,9 @@ class Booking extends Model
             'identity_status' => \App\Enums\IdentityStatus::class,
             'identity_overdue_at' => 'datetime',
             'hold_until' => 'datetime',
+            'request_expires_at' => 'datetime',
+            'payment_due_at' => 'immutable_date:Y-m-d',
+            'payment_overdue_at' => 'datetime',
             'terms_accepted_at' => 'datetime',
             'signed_at' => 'datetime',
             'arrival_date' => 'immutable_date:Y-m-d',

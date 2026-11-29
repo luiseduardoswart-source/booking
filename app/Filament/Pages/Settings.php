@@ -11,6 +11,7 @@ use App\Models\AiUsage;
 use App\Models\Language;
 use App\Models\Setting;
 use App\Models\User;
+use App\Payments\ManualProvider;
 use App\Services\Ai\AiServices;
 use App\Services\Ai\ClaudeTextGenerator;
 use App\Services\Ai\GeminiTextGenerator;
@@ -116,6 +117,9 @@ class Settings extends Page implements HasActions, HasForms
             'branding_logo' => ['branding', 'logo'],
             'branding_favicon' => ['branding', 'favicon'],
             'payments_provider' => ['payments', 'provider'],
+            'payments_transfer_instructions' => ['payments', 'transfer_instructions'],
+            'payments_request_hours' => ['payments', 'request_hours'],
+            'payments_transfer_days' => ['payments', 'transfer_days'],
             'payments_mollie_api_key' => ['payments', 'mollie_api_key'],
             'payments_stripe_secret_key' => ['payments', 'stripe_secret_key'],
             'payments_stripe_webhook_secret' => ['payments', 'stripe_webhook_secret'],
@@ -464,6 +468,9 @@ class Settings extends Page implements HasActions, HasForms
 
     public function form(Schema $schema): Schema
     {
+        // The fields of booking requests only matter without a payment provider.
+        $byRequest = fn (callable $get): bool => $get('payments_provider') === ManualProvider::NAME;
+
         return $schema
             ->statePath('data')
             ->components([
@@ -887,9 +894,41 @@ class Settings extends Page implements HasActions, HasForms
                                     ->components([
                                         Select::make('payments_provider')
                                             ->label(__('Payment provider'))
-                                            ->options(['mollie' => 'Mollie (iDEAL, creditcard, Bancontact...)', 'stripe' => 'Stripe (creditcard, iDEAL, Apple/Google Pay...)', 'fake' => __('Test (fake provider)')])
+                                            ->options([
+                                                'mollie' => 'Mollie (iDEAL, creditcard, Bancontact...)',
+                                                'stripe' => 'Stripe (creditcard, iDEAL, Apple/Google Pay...)',
+                                                ManualProvider::NAME => __('No payment provider: booking requests, paid by bank transfer'),
+                                                'fake' => __('Test (fake provider)'),
+                                            ])
                                             ->default('mollie')
+                                            ->helperText(__('Mollie only accepts registered businesses, and Stripe asks for a business registration in some countries. No business? Choose "No payment provider": guests send a request, you accept or decline it, and they pay by bank transfer. You record the payment yourself, and that confirms the booking.'))
+                                            ->live()
                                             ->columnSpanFull(),
+                                        // One text on purpose, not one per language: see ManualProvider::instructions().
+                                        Textarea::make('payments_transfer_instructions')
+                                            ->label(__('How guests pay'))
+                                            ->helperText(__('For example the account holder, bank, account number and SWIFT/BIC. Guests see exactly this text, in every language. The website adds the amount, the reference and the date to pay by.'))
+                                            ->rows(6)
+                                            ->maxLength(2000)
+                                            ->required($byRequest)
+                                            ->visible($byRequest)
+                                            ->columnSpanFull(),
+                                        TextInput::make('payments_request_hours')
+                                            ->label(__('Hours to answer a request'))
+                                            ->helperText(__('The dates are held until then, also on Airbnb and other connected calendars.'))
+                                            ->integer()
+                                            ->minValue(1)
+                                            ->maxValue(ManualProvider::MAX_REQUEST_HOURS)
+                                            ->placeholder((string) ManualProvider::DEFAULT_REQUEST_HOURS)
+                                            ->visible($byRequest),
+                                        TextInput::make('payments_transfer_days')
+                                            ->label(__('Days to pay an accepted request'))
+                                            ->helperText(__('Not paid by then: you get one notice, and decide yourself.'))
+                                            ->integer()
+                                            ->minValue(1)
+                                            ->maxValue(ManualProvider::MAX_PAYMENT_DAYS)
+                                            ->placeholder((string) ManualProvider::DEFAULT_PAYMENT_DAYS)
+                                            ->visible($byRequest),
                                         self::secretField(TextInput::make('payments_mollie_api_key')
                                             ->label(__('Mollie API key'))),
                                         self::secretField(TextInput::make('payments_stripe_secret_key')

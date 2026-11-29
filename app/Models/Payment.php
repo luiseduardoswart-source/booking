@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\GuardedOwnership;
 use App\Enums\PaymentTransactionStatus;
 use App\Enums\PaymentType;
+use App\Payments\ManualProvider;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -106,6 +107,27 @@ class Payment extends Model
         return $this->type === PaymentType::Deposit
             ? 0
             : max(0, $this->remainingRefundableCents() - $this->depositHeldCents());
+    }
+
+    /**
+     * Paid outside any payment provider (bank transfer). The site cannot move
+     * this money: a refund is only written down, so never do one by itself.
+     */
+    public function isManual(): bool
+    {
+        return $this->provider === ManualProvider::NAME;
+    }
+
+    /** How it was paid, for people: in the admin and on the guest's receipt. */
+    public function providerLabel(): string
+    {
+        return $this->isManual() ? __('Bank transfer') : ucfirst($this->provider);
+    }
+
+    /** Can the owner record that this money has arrived? */
+    public function canBeMarkedReceived(): bool
+    {
+        return $this->isManual() && $this->status === PaymentTransactionStatus::Open;
     }
 
     public function hasOpenLink(): bool

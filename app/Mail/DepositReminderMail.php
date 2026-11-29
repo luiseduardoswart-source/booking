@@ -32,9 +32,13 @@ class DepositReminderMail extends Mailable
             .' — '.\App\Support\Money::format($deposit->depositHeldCents(), $deposit->booking->currency)
             .'</li>')->implode('');
 
+        // A bank transfer is never refunded automatically, whatever the setting.
+        $tip = $this->deposits->every(fn ($deposit): bool => $deposit->isManual())
+            ? ''
+            : '<p>'.e(__('Tip: turn on ":setting" in the settings to do this automatically.', ['setting' => __('Refund deposit automatically')])).'</p>';
+
         return new Content(
-            htmlString: '<p>'.e(__('The following deposits are ready to be refunded (via admin → Payments → Refund deposit):')).'</p><ul>'.$rules.'</ul>'
-                .'<p>'.e(__('Tip: turn on ":setting" in the settings to do this automatically.', ['setting' => __('Refund deposit automatically')])).'</p>',
+            htmlString: '<p>'.e(__('The following deposits are ready to be refunded (via admin → Payments → Refund deposit):')).'</p><ul>'.$rules.'</ul>'.$tip,
         );
     }
 }

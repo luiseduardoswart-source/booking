@@ -146,6 +146,12 @@ Route::prefix('admin-media')->middleware([\App\Http\Middleware\SetAdminLocale::c
 // by changing the number (see Payment::returnUrl).
 Route::get('/payment/{payment}', PaymentReturnController::class)->name('payment.return')->middleware('signed');
 
+// Without a payment provider: how to pay by bank transfer (signed, see the controller).
+Route::get('/payment/{payment}/transfer', \App\Http\Controllers\PaymentTransferController::class)
+    ->whereNumber('payment')
+    ->middleware('signed')
+    ->name('payment.transfer');
+
 // Fake payment page (only active with the test provider; see the controller)
 // Signed as well: otherwise anyone could mark any payment number as paid
 // while the test provider is switched on.

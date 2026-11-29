@@ -221,7 +221,7 @@ class GuestBookingController extends Controller
      */
     private function payLink(Booking $booking, array $overview): ?string
     {
-        if ($overview['outstanding'] <= 0 || ! in_array($booking->status, [BookingStatus::New, BookingStatus::Pending, BookingStatus::Confirmed], true)) {
+        if ($booking->awaitsApproval() || $overview['outstanding'] <= 0 || ! in_array($booking->status, [BookingStatus::New, BookingStatus::Pending, BookingStatus::Confirmed], true)) {
             return null;
         }
 

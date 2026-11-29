@@ -12,6 +12,8 @@ use App\Support\Access;
 enum AdminNotification: string
 {
     case NewBooking = 'new_booking';
+    case NewRequest = 'new_request';
+    case PaymentOverdue = 'payment_overdue';
     case Cancellation = 'cancellation';
     case Payment = 'payment';
     case IdentityMissing = 'identity_missing';
@@ -23,6 +25,8 @@ enum AdminNotification: string
     {
         return match ($this) {
             self::NewBooking => __('New booking'),
+            self::NewRequest => __('New booking request: your answer is needed'),
+            self::PaymentOverdue => __('Accepted request not paid in time'),
             self::Cancellation => __('Booking cancelled'),
             self::Payment => __('Payment received'),
             self::IdentityMissing => __('Identity check not done'),

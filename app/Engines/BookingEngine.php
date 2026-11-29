@@ -44,8 +44,9 @@ class BookingEngine
         ?string $couponCode = null,    // coupon code; one that cannot be used throws InvalidCouponException
         ?\App\Support\Signature $signature = null, // under the rental terms, if they apply
         ?array $formAnswers = null, // answers to the own fields of the booking form (FormAnswers)
+        ?CarbonImmutable $requestExpiresAt = null, // a booking request: until when the owner can answer (BookingRequestEngine)
     ): Booking {
-        $booking = DB::transaction(function () use ($property, $arrival, $departure, $guests, $guest, $notes, $guestBreakdown, $acceptedTerms, $couponCode, $signature, $formAnswers) {
+        $booking = DB::transaction(function () use ($property, $arrival, $departure, $guests, $guest, $notes, $guestBreakdown, $acceptedTerms, $couponCode, $signature, $formAnswers, $requestExpiresAt) {
             // Lock the property row so simultaneous attempts wait for each other.
             $property = Property::query()
                 ->whereKey($property->getKey())
@@ -72,8 +73,9 @@ class BookingEngine
             $booking = Booking::create([
                 'booking_number' => 'temporary', // final number follows based on the id
                 'property_id' => $property->id,
-                'status' => BookingStatus::New,
+                'status' => $requestExpiresAt === null ? BookingStatus::New : BookingStatus::Pending,
                 'payment_status' => PaymentStatus::Unpaid,
+                'request_expires_at' => $requestExpiresAt,
                 'guest_name' => $guest['name'],
                 'guest_email' => $guest['email'],
                 'guest_phone' => $guest['phone'] ?? null,
@@ -136,6 +138,27 @@ class BookingEngine
         $booking->save();
 
         return $booking;
+    }
+
+    /**
+     * Cancel a booking that never stood (not paid in time, a request that was
+     * declined or not answered): its dates are free again, and the coupon
+     * counts as unused, because only a booking that stands uses one up.
+     */
+    public function release(Booking $booking): Booking
+    {
+        return DB::transaction(function () use ($booking): Booking {
+            $this->transition($booking, BookingStatus::Cancelled);
+            $booking->update(['hold_until' => null]);
+
+            $coupon = \App\Models\Coupon::search($booking->coupon_code);
+
+            if ($coupon !== null && $coupon->used_count > 0) {
+                $coupon->decrement('used_count');
+            }
+
+            return $booking;
+        });
     }
 
     public function cancel(Booking $booking, ?string $reason = null): Booking

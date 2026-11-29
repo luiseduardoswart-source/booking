@@ -47,7 +47,7 @@ class ClearTestBookings extends Command
             $this->warn('Of these payments it is not known whether they were test payments:');
             $this->listPayments($unknown);
 
-            if (! $this->confirm('These payments were made before this was remembered. Are they all test payments?')) {
+            if (! $this->confirm('The website cannot tell: they are from before this was remembered, or bank transfers recorded by hand. Are they all test payments?')) {
                 $this->info('Nothing has been deleted.');
 
                 return self::FAILURE;

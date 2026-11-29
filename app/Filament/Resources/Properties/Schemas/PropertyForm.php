@@ -97,6 +97,9 @@ class PropertyForm
         'identity_reminder' => 'Text for the identity check reminder',
         'identity_cancelled' => 'Text for "cancelled: no identity check"',
         'unfinished_booking' => 'Text for "booking not finished"',
+        'request_received' => 'Text for "booking request received"',
+        'request_accepted' => 'Text for "booking request accepted"',
+        'request_declined' => 'Text for "booking request declined"',
     ];
 
     /**

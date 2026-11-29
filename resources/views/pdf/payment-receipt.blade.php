@@ -17,7 +17,7 @@
             <td width="50%">
                 <strong>{{ __('Booking number') }}:</strong> {{ $booking->booking_number }}<br>
                 <strong>{{ __('Paid on') }}:</strong> {{ $payment->paid_at?->format('d-m-Y H:i') ?? '—' }}<br>
-                <strong>{{ __('Payment method') }}:</strong> {{ ucfirst($payment->provider) }}
+                <strong>{{ __('Payment method') }}:</strong> {{ $payment->providerLabel() }}
             </td>
         </tr>
     </table>

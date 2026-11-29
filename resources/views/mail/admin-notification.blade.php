@@ -9,6 +9,20 @@
 {{ __('Cancelled automatically: the guest did not verify their identity in time.') }}
 
 @endif
+@if ($notification === \App\Enums\AdminNotification::NewRequest)
+{{ trans_choice('{1} Open the booking and accept or decline the request within 1 hour. Until then its dates are held. Without an answer the request is closed and the dates are free again.|[2,*] Open the booking and accept or decline the request within :count hours. Until then its dates are held. Without an answer the request is closed and the dates are free again.', \App\Payments\ManualProvider::requestHours()) }}
+
+@elseif ($notification === \App\Enums\AdminNotification::PaymentOverdue)
+{{ __('This guest had to pay by :date, and no payment has been recorded. Check your bank account. If the money has arrived, record it at the booking ("Payment received"). If not, remind the guest or cancel the booking: until then the dates stay taken.', ['date' => $booking->payment_due_at?->translatedFormat('j M Y')]) }}
+
+@elseif ($notification === \App\Enums\AdminNotification::Cancellation && $booking->request_expires_at !== null)
+{{ __('Closed automatically: this request was not answered in time. The guest has been told.') }}
+
+@endif
+@if ($notification === \App\Enums\AdminNotification::Cancellation && ($toReturn = $booking->bankTransferHeldCents()) > 0)
+{{ __('The guest paid :amount by bank transfer. The website cannot send that back: transfer what the guest gets back yourself, and then record it under Payments with Refund.', ['amount' => \App\Support\Money::format($toReturn, $booking->currency)]) }}
+
+@endif
 @if ($notification === \App\Enums\AdminNotification::PaymentReturned && $payment)
 {{ __(':amount of a payment for this booking went back to the guest outside the website: a refund at the payment provider itself, or the guest had the payment reversed by the bank.', ['amount' => \App\Support\Money::format($payment->amount_cents, $booking->currency)]) }}
 

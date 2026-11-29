@@ -7,6 +7,7 @@ use App\Engines\PaymentEngine;
 use App\Enums\PaymentTransactionStatus;
 use App\Enums\PaymentType;
 use App\Filament\Resources\Payments\Pages\ManagePayments;
+use App\Filament\Support\BookingRequestActions;
 use App\Filament\Support\PaymentLink;
 use App\Models\Payment;
 use App\Support\Money;
@@ -70,7 +71,8 @@ class PaymentResource extends Resource
                     ->label(__('Status'))
                     ->badge(),
                 TextColumn::make('provider')
-                    ->label(__('Provider')),
+                    ->label(__('Provider'))
+                    ->formatStateUsing(fn (Payment $record): string => $record->providerLabel()),
                 TextColumn::make('paid_at')
                     ->label(__('Paid on'))
                     ->dateTime('d-m-Y H:i')
@@ -89,6 +91,7 @@ class PaymentResource extends Resource
                     ->options(PaymentType::class),
             ])
             ->recordActions([
+                BookingRequestActions::received(),
                 Action::make('link_copy')
                     ->label(__('Payment link'))
                     ->icon(Heroicon::OutlinedLink)
@@ -103,7 +106,8 @@ class PaymentResource extends Resource
                     ->label(__('Refresh status'))
                     ->icon(Heroicon::OutlinedArrowPath)
                     ->authorize(fn (Payment $record): bool => static::canEdit($record))
-                    ->visible(fn (Payment $record) => $record->status === PaymentTransactionStatus::Open && $record->provider_payment_id !== null)
+                    // Of a bank transfer only the owner knows the status.
+                    ->visible(fn (Payment $record) => $record->status === PaymentTransactionStatus::Open && $record->provider_payment_id !== null && ! $record->isManual())
                     ->action(function (Payment $record) {
                         app(PaymentEngine::class)->syncFromProvider($record);
 
@@ -127,6 +131,7 @@ class PaymentResource extends Resource
                     ->color('danger')
                     ->requiresConfirmation()
                     ->modalHeading(fn (Payment $record) => __('Refund :amount?', ['amount' => Money::format($record->stayRefundableCents(), $record->booking?->currency)]))
+                    ->modalDescription(self::refundExplanation(...))
                     ->authorize(fn (Payment $record): bool => static::canEdit($record))
                     ->visible(fn (Payment $record) => $record->stayRefundableCents() > 0)
                     ->action(fn (Payment $record) => static::runRefund(fn () => app(PaymentEngine::class)->refund($record))),
@@ -137,10 +142,19 @@ class PaymentResource extends Resource
                     ->color('warning')
                     ->requiresConfirmation()
                     ->modalHeading(fn (Payment $record) => __('Refund the deposit of :amount?', ['amount' => Money::format($record->depositHeldCents(), $record->booking?->currency)]))
+                    ->modalDescription(self::refundExplanation(...))
                     ->authorize(fn (Payment $record): bool => static::canEdit($record))
                     ->visible(fn (Payment $record) => $record->depositHeldCents() > 0)
                     ->action(fn (Payment $record) => static::runRefund(fn () => app(PaymentEngine::class)->refundDeposit($record))),
             ]);
+    }
+
+    /** Of a bank transfer the website only writes the refund down. Null = Filament's own question. */
+    private static function refundExplanation(Payment $record): ?string
+    {
+        return $record->isManual()
+            ? __('This guest paid by bank transfer, and the website cannot send that money back. Transfer it yourself first; this only records it.')
+            : null;
     }
 
     /** Runs a refund and tells the admin how it went; provider details go to the log. */

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Bookings\Pages;
 
 use App\Filament\Resources\Bookings\BookingResource;
+use App\Filament\Support\BookingRequestActions;
 use App\Models\Booking;
 use App\Support\GuestAccess;
 use App\Support\GuestDataEraser;
@@ -18,6 +19,10 @@ class EditBooking extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            // The notice about a new request links to this page.
+            BookingRequestActions::accept(),
+            BookingRequestActions::decline(),
+
             // The guest's "My bookings" on every device: e.g. a lost phone. The
             // link in the emails keeps working; a new login needs the mailbox.
             Action::make('guest_logout')

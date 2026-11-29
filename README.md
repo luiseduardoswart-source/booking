@@ -28,6 +28,9 @@ rental business.
 - **Book and pay** online through Mollie or Stripe: iDEAL, credit card,
   Bancontact, Apple Pay, Google Pay and more. Payment in full, or a down payment
   first and the rest later.
+- **Or send a booking request**, when you have no payment provider: you accept
+  or decline it, the guest pays by bank transfer, and the booking is confirmed
+  when you record the payment.
 - **Coupon codes** at checkout.
 - **Rental agreement** that the guest signs digitally when booking.
 - **Identity check** of the guest through Stripe Identity (optional): before
@@ -118,6 +121,14 @@ rental business.
   booked. Bookings you make yourself, bookings through the API and bookings
   without an online payment never expire. Note: a guest who pays by bank
   transfer through Mollie must also finish within those 60 minutes.
+- **Booking requests without a payment provider** (optional, for example when
+  you have no registered business): a request holds its dates for 24 hours (1 to
+  72, your choice), also on Airbnb and other connected calendars. You accept or
+  decline it in the admin; without an answer it closes by itself. An accepted
+  guest gets a link to your payment details and has 5 days to pay (1 to 30). Once
+  the money is in your account you click **Payment received**: that confirms the
+  booking and sends the confirmation with the receipt. Not paid in time: you get
+  one notice and decide yourself, because a transfer can still be on its way.
 - **Payments**: payment links you can send, refunds from the admin panel, and
   invoices, booking confirmations and receipts as PDF.
 - **Security deposit**: refunded automatically after departure, or a daily
@@ -292,6 +303,14 @@ English ones.
    paste its key. Keys for translation, AI and dynamic pricing go here too.
    With Stripe, also set up the webhook: see "Stripe: set up the webhook"
    below. Mollie needs nothing more.
+
+   **Check first whether the provider accepts you.** Mollie only accepts
+   registered businesses, no private individuals. Stripe's rules differ per
+   country; in the Netherlands it can ask for a business registration number
+   (KvK). A test key works without an approved account, so it does not prove
+   that you can take real payments. No account possible? Choose **No payment
+   provider** and fill in **How guests pay**: see "Booking requests without a
+   payment provider" below.
 5. **Accommodations:** set your defaults, then add your first accommodation, or
    import it from a link.
 
@@ -392,8 +411,9 @@ It first shows what it will remove and asks for confirmation:
 
 It refuses when a real payment (made with a live Mollie or Stripe key) is among
 them. A payment that never reached Mollie or Stripe, for example because no key
-was filled in yet, moved no money and does not count. Payments made before the website remembered this are listed, and it asks
-whether they were all test payments. A real booking that has not been paid yet
+was filled in yet, moved no money and does not count. Payments made before the
+website remembered this, and bank transfers you recorded as received, are
+listed, and it asks whether they were all test payments. A real booking that has not been paid yet
 cannot be told apart from a test booking, so run it just before going live, not
 after.
 
@@ -448,6 +468,41 @@ At the next login you set it up again.
   amount, the currency or the key): the guest gets a page to try again. The
   booking is not confirmed and gives its dates back after 60 minutes.
   A key pasted with a space or line break is cleaned when you save it.
+
+### Booking requests without a payment provider
+
+Choose **Settings → Keys → Payment provider → No payment provider** and fill in
+**How guests pay**: for example the account holder, bank, account number and
+SWIFT/BIC. Then:
+
+1. A guest sends a request. You get an email; the guest pays nothing yet.
+2. Open the booking and click **Accept request** or **Decline request**.
+3. The guest gets a link to a page with the amount, the reference (the booking
+   number), the date to pay by and your payment details.
+4. When the **full** amount is in your account, click **Payment received**, at
+   the booking or under **Payments**. That confirms the booking.
+
+The balance and a separate deposit work the same way: the guest gets the link
+by email. To record one before the guest has opened that link, first make it
+with **Payment link** in the bookings list.
+
+- **Accepting is not confirming.** Only a recorded payment confirms the booking,
+  so a guest who has not paid never gets the check-in email or the door code.
+  If you accept a request with nothing to pay first (a down payment of 0%), the
+  booking is confirmed right away. The same goes if you set it to Confirmed
+  yourself.
+- **Refunds are up to you.** The website cannot send a bank transfer back.
+  **Refund** and **Refund deposit** only record what you transferred yourself.
+  Automatic refunds skip these payments: for a deposit you get the daily
+  reminder, and the cancellation notice says how much the guest paid.
+- **One text for all languages**, on purpose: an old account number left behind
+  in one language would send a guest's money to the wrong account. The details
+  are only on the page behind the signed link, never in an email.
+- A visitor can send at most five requests a day, because a request holds its
+  dates without paying.
+- If you change to or from a payment provider later, every payment stays with
+  the one it was made with. An open link from before closes when the guest
+  pays in the new way.
 
 ### Stripe: set up the webhook
 
@@ -744,7 +799,8 @@ and calendar sync all follow the same rules:
 | Availability | `app/Engines/AvailabilityEngine.php` | Single source of truth for available nights |
 | Pricing | `app/Engines/PricingEngine.php` | Price breakdown: nightly price, season, weekend, discounts, fees |
 | Booking | `app/Engines/BookingEngine.php` | Creating bookings and their status transitions |
-| Payment | `app/Engines/PaymentEngine.php`, `app/Payments/` | Mollie, Stripe and a test provider behind one interface; every payment records whether it used a test key |
+| Payment | `app/Engines/PaymentEngine.php`, `app/Payments/` | Mollie, Stripe, bank transfer (`ManualProvider`) and a test provider behind one interface; every payment records whether it used a test key |
+| Booking requests | `app/Engines/BookingRequestEngine.php` | Accepting, declining and closing requests on a site without a payment provider |
 | Calendar | `app/Engines/CalendarEngine.php` | iCal import and export |
 | Documents | `app/Engines/DocumentEngine.php` | Invoices, confirmations and receipts as PDF |
 | Notifications | `app/Engines/NotificationEngine.php` | Guest emails |
@@ -838,7 +894,13 @@ Amounts are stored in cents. Everything is date-based: one night is one date.
   fetched from Mollie or Stripe, never taken from the request. Money that
   went back outside the website (a refund there, a chargeback) is booked as
   a refund row without a provider id
-  (`PaymentEngine::followReturnsOutsideTheSite`).
+  (`PaymentEngine::followReturnsOutsideTheSite`). Only a bank transfer is
+  recorded by hand, with the right to change payments
+  (`PaymentEngine::markReceived`). Nothing may refund such a payment by itself
+  (`Payment::isManual`).
+- **A request is not a booking yet** (`Booking::awaitsApproval`): it cannot be
+  paid, starts no ID check and is never confirmed along the way. Each request
+  gets one answer, under a database lock.
 - **Documents** (invoice, receipt, confirmation) always show the currency
   that was charged, also when the visitor picked another display currency
   (`Money::inChargedCurrency`).
@@ -851,6 +913,7 @@ Amounts are stored in cents. Everything is date-based: one night is one date.
 | `queue:work` | every minute | Sends the queued emails |
 | `channels:sync` | every 30 minutes | Syncs iCal calendars |
 | `locks:sync` | hourly | Takes smart lock codes of stays that no longer get in (cancelled, payment returned) off the lock |
+| `requests:process` | every 5 minutes | Closes booking requests nobody answered in time, and tells the owner about accepted ones that were not paid |
 | `bookings:release-unpaid` | every 5 minutes | Cancels site bookings not paid within 60 minutes, so their dates are free again |
 | `prices:sync` | daily at 05:00 | Fetches dynamic prices |
 | `identity:process` | daily at 08:45 | ID check after payment: reminds guests, then cancels or notifies you |

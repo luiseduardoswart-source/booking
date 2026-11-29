@@ -48,7 +48,10 @@ class ProcessDeposits extends Command
             return self::SUCCESS;
         }
 
-        [$refund, $remind] = $outstanding->partition(fn (Payment $deposit) => (bool) $automatic[$deposit->booking->property_id]);
+        // A deposit paid by bank transfer the owner sends back themselves: an
+        // automatic refund would only be written down, and the guest gets nothing.
+        [$refund, $remind] = $outstanding->partition(fn (Payment $deposit) => ! $deposit->isManual()
+            && (bool) $automatic[$deposit->booking->property_id]);
 
         foreach ($refund as $deposit) {
             try {

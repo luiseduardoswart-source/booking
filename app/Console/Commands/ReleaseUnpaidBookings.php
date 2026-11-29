@@ -10,9 +10,7 @@ use App\Enums\BookingStatus;
 use App\Enums\MailType;
 use App\Enums\PaymentStatus;
 use App\Models\Booking;
-use App\Models\Coupon;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -63,17 +61,7 @@ class ReleaseUnpaidBookings extends Command
                     continue; // the provider could not close it yet: next run
                 }
 
-                DB::transaction(function () use ($booking, $bookings): void {
-                    $bookings->transition($booking, BookingStatus::Cancelled);
-                    $booking->update(['hold_until' => null]);
-
-                    // A coupon is only used up by a booking that stands.
-                    $coupon = Coupon::search($booking->coupon_code);
-
-                    if ($coupon !== null && $coupon->used_count > 0) {
-                        $coupon->decrement('used_count');
-                    }
-                });
+                $bookings->release($booking);
 
                 $released++;
                 $this->remindOfUnfinished($booking, $availability, $notifications);

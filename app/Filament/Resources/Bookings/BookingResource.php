@@ -13,6 +13,7 @@ use Filament\Notifications\Notification;
 use App\Filament\Resources\Bookings\Pages\CreateBooking;
 use App\Filament\Resources\Bookings\Pages\EditBooking;
 use App\Filament\Resources\Bookings\Pages\ListBookings;
+use App\Filament\Support\BookingRequestActions;
 use App\Filament\Support\PaymentLink;
 use App\Models\Booking;
 use App\Models\Form;
@@ -208,7 +209,12 @@ class BookingResource extends Resource
                     ->numeric(),
                 TextColumn::make('status')
                     ->label(__('Status'))
-                    ->badge(),
+                    ->badge()
+                    ->description(fn (Booking $record): ?string => match (true) {
+                        $record->awaitsApproval() => __('Request: :time left to answer', ['time' => $record->request_expires_at->diffForHumans(syntax: true)]),
+                        $record->awaitsFirstPayment() => __('Accepted: pay by :date', ['date' => $record->payment_due_at->format('d-m-Y')]),
+                        default => null,
+                    }),
                 TextColumn::make('payment_status')
                     ->label(__('Payment'))
                     ->badge(),
@@ -234,12 +240,15 @@ class BookingResource extends Resource
                     ->relationship('property', 'name', Access::onlyOwn(...)),
             ])
             ->recordActions([
+                BookingRequestActions::accept(),
+                BookingRequestActions::decline(),
                 EditAction::make(),
                 Action::make('payment_link')
                     ->label(__('Payment link'))
                     ->icon(Heroicon::OutlinedCreditCard)
                     ->authorize(fn (Booking $record): bool => static::canEdit($record))
-                    ->visible(fn (Booking $record) => ! in_array($record->status, [BookingStatus::Cancelled, BookingStatus::Completed, BookingStatus::NoShow], true))
+                    ->visible(fn (Booking $record) => ! $record->awaitsApproval()
+                        && ! in_array($record->status, [BookingStatus::Cancelled, BookingStatus::Completed, BookingStatus::NoShow], true))
                     ->schema([
                         Select::make('type')
                             ->label(__('Payment type'))
@@ -326,7 +335,8 @@ class BookingResource extends Resource
                             ->requiresConfirmation()
                             ->modalHeading(fn (Booking $record) => "Boeking {$record->booking_number} naar '{$status->label()}'?")
                             ->authorize(fn (Booking $record): bool => static::canEdit($record))
-                            ->visible(fn (Booking $record) => $record->status->canTransitionTo($status))
+                            // A request is accepted or declined, so the guest is told.
+                            ->visible(fn (Booking $record) => ! $record->awaitsApproval() && $record->status->canTransitionTo($status))
                             ->action(fn (Booking $record) => app(BookingEngine::class)->transition($record, $status)))
                         ->all()
                 )

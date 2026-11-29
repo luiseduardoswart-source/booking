@@ -94,7 +94,7 @@ final class MailPreview
     {
         $paymentType = match ($type) {
             // The confirmation goes out with the first payment and names it.
-            MailType::Confirmation, MailType::PaymentReceived, MailType::Verified => PaymentType::DownPayment,
+            MailType::Confirmation, MailType::PaymentReceived, MailType::Verified, MailType::RequestAccepted => PaymentType::DownPayment,
             MailType::PaymentRequest => $booking->paysInFull() ? PaymentType::DownPayment : PaymentType::Balance,
             default => null,
         };

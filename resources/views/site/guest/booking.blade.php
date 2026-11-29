@@ -47,6 +47,12 @@
             @endif
         </dl>
 
+        @if ($booking->awaitsApproval())
+            <p class="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">{{ __('Your request is waiting for our answer. You do not pay anything yet.') }}</p>
+        @elseif ($booking->awaitsFirstPayment())
+            <p class="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">{{ __('Your request has been accepted. Your booking is final once we have received your payment. Please pay by :date at the latest.', ['date' => $booking->payment_due_at->translatedFormat('l j F Y')]) }}</p>
+        @endif
+
         <div class="mt-4 flex flex-wrap gap-3">
             @if ($payLink)
                 <a href="{{ $payLink }}" class="inline-flex items-center gap-2 rounded-xl button-accent bg-gradient-to-r from-rose-600 to-pink-600 px-5 py-2.5 font-semibold text-white hover:from-rose-700 hover:to-pink-700">
@@ -54,7 +60,7 @@
                     {{ __('Pay now') }}
                 </a>
             @endif
-            @if ($booking->identityMissing() && $booking->status !== \App\Enums\BookingStatus::Cancelled)
+            @if ($booking->identityMissing() && $booking->status !== \App\Enums\BookingStatus::Cancelled && ! $booking->awaitsApproval())
                 <a href="{{ \Illuminate\Support\Facades\URL::signedRoute('identity.start', $booking) }}" class="inline-flex items-center gap-2 rounded-xl border border-stone-300 px-5 py-2.5 font-semibold text-stone-800 hover:border-rose-400 hover:text-rose-600">
                     <x-site-icon name="identification" class="h-5 w-5" />
                     {{ __('Verify your identity') }}

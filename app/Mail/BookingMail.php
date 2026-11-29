@@ -47,6 +47,9 @@ class BookingMail extends Mailable implements ShouldQueue
             MailType::Review => __('How was your stay?'),
             MailType::IdentityReminder => __('Please verify your identity before your stay (:number)', $number),
             MailType::IdentityCancelled => __('Your booking :number has been cancelled', $number),
+            MailType::RequestReceived => __('We have received your booking request (:number)', $number),
+            MailType::RequestAccepted => __('Your booking request has been accepted (:number)', $number),
+            MailType::RequestDeclined => __('Your booking request cannot be confirmed (:number)', $number),
             MailType::UnfinishedBooking => __('You did not finish your booking at :accommodation', ['accommodation' => $this->booking->property->localized('name')]),
         };
 

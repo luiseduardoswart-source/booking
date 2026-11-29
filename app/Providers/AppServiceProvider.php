@@ -4,9 +4,8 @@ namespace App\Providers;
 
 use App\Http\Middleware\StartSessionWithoutDataAddresses;
 use App\Models\Setting;
-use App\Payments\FakeProvider;
-use App\Payments\MollieProvider;
 use App\Payments\PaymentProvider;
+use App\Payments\PaymentProviders;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Session\SessionManager;
@@ -63,13 +62,7 @@ class AppServiceProvider extends ServiceProvider
             fn () => $app->make(CacheFactory::class),
         ));
 
-        $this->app->singleton(PaymentProvider::class, function () {
-            return match (Setting::get('payments', 'provider', 'mollie')) {
-                'stripe' => new \App\Payments\StripeProvider,
-                'fake' => new FakeProvider,
-                default => new MollieProvider,
-            };
-        });
+        $this->app->singleton(PaymentProvider::class, fn (): PaymentProvider => PaymentProviders::named(Setting::get('payments', 'provider', 'mollie')));
     }
 
     /**

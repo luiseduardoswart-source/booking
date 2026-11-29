@@ -104,11 +104,12 @@ class PaymentLink
         $link = $booking->paymentLink($payment->type);
 
         return TextEntry::make("payment_link_{$payment->id}")
-            ->label("{$payment->type->getLabel()}: ".Money::format($payment->amount_cents, $payment->booking->currency))
+            ->label("{$payment->kind()}: ".Money::format($payment->amount_cents, $payment->booking->currency))
             ->state($link)
-            ->afterContent([
+            ->belowContent([
                 self::copyAction("copy_{$payment->id}", $link),
                 self::mailAction("mail_{$payment->id}", $payment),
+                BookingRequestActions::received("received_{$payment->id}", $payment),
             ]);
     }
 }

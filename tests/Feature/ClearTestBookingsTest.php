@@ -210,13 +210,13 @@ class ClearTestBookingsTest extends TestCase
 
         $this->artisan('bookings:clear-test-data')
             ->expectsOutputToContain($booking->booking_number)
-            ->expectsConfirmation('These payments were made before this was remembered. Are they all test payments?', 'no')
+            ->expectsConfirmation('The website cannot tell: they are from before this was remembered, or bank transfers recorded by hand. Are they all test payments?', 'no')
             ->assertExitCode(1);
 
         $this->assertSame(1, Booking::count());
 
         $this->artisan('bookings:clear-test-data')
-            ->expectsConfirmation('These payments were made before this was remembered. Are they all test payments?', 'yes')
+            ->expectsConfirmation('The website cannot tell: they are from before this was remembered, or bank transfers recorded by hand. Are they all test payments?', 'yes')
             ->expectsConfirmation('Delete all of this permanently?', 'yes')
             ->assertExitCode(0);
 

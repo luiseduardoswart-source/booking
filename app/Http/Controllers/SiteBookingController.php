@@ -4,14 +4,18 @@ namespace App\Http\Controllers;
 
 use App\Engines\AvailabilityEngine;
 use App\Engines\BookingEngine;
+use App\Engines\BookingRequestEngine;
 use App\Engines\Exceptions\InvalidCouponException;
 use App\Engines\Exceptions\UnavailableForBookingException;
+use App\Engines\NotificationEngine;
 use App\Engines\PaymentEngine;
 use App\Engines\PricingEngine;
+use App\Enums\MailType;
 use App\Models\Booking;
 use App\Models\Coupon;
 use App\Models\Form;
 use App\Models\Property;
+use App\Payments\ManualProvider;
 use App\Support\FormAnswers;
 use App\Support\Signature;
 use Carbon\CarbonImmutable;
@@ -27,6 +31,13 @@ class SiteBookingController extends Controller
     private const WRONG_COUPONS = 5;
 
     private const WRONG_COUPON_SECONDS = 600;
+
+    /**
+     * Booking requests a visitor may send per day. A request holds its dates
+     * for hours without paying (a normal booking for one hour), so one
+     * visitor must not be able to fill the calendar with them.
+     */
+    private const REQUESTS_PER_DAY = 5;
 
     /**
      * Step 1: summary + guest details form.
@@ -76,6 +87,8 @@ class SiteBookingController extends Controller
 
         return view('site.bookings.create', [
             'property' => $property,
+            // Without a payment provider the guest sends a request and pays later.
+            'byRequest' => ManualProvider::active(),
             'bookingForm' => $bookingForm,
             // Per fixed field: required, optional or hidden on this accommodation.
             'fieldModes' => $bookingForm->modesAt($property),
@@ -156,9 +169,16 @@ class SiteBookingController extends Controller
     /**
      * Step 2: create the booking and redirect to the payment environment.
      */
-    public function store(Request $request, Property $property, BookingEngine $bookings, PaymentEngine $payments): RedirectResponse
+    public function store(Request $request, Property $property, BookingEngine $bookings, PaymentEngine $payments, NotificationEngine $notifications): RedirectResponse
     {
         abort_unless($property->active, 404);
+
+        $byRequest = ManualProvider::active();
+        $requestsToday = 'booking-requests:'.$request->ip();
+
+        if ($byRequest && RateLimiter::tooManyAttempts($requestsToday, self::REQUESTS_PER_DAY)) {
+            return back()->withInput()->withErrors(['availability' => __('You have sent several booking requests today. Please wait for our answer, or contact us.')]);
+        }
 
         $bookingForm = Form::fixed(Form::BOOKING);
         [$ownRules, $ownNames] = FormAnswers::rules($bookingForm);
@@ -248,6 +268,7 @@ class SiteBookingController extends Controller
                     'infants' => (int) ($validated['infants'] ?? 0),
                     'pets' => (int) ($validated['pets'] ?? 0),
                 ] : (((int) ($validated['pets'] ?? 0)) > 0 ? ['pets' => (int) $validated['pets']] : null),
+                requestExpiresAt: $byRequest ? BookingRequestEngine::expiresAt($arrival) : null,
             );
         } catch (InvalidCouponException $e) {
             // No booking at the full price behind the guest's back; the try stays counted.
@@ -265,6 +286,14 @@ class SiteBookingController extends Controller
         $withCoupon && $this->giveCouponTryBack($request);
 
         \App\Models\ListingEvent::record('booking', $property);
+
+        // A request: first the owner's answer, then any ID check and the payment.
+        if ($byRequest) {
+            RateLimiter::hit($requestsToday, 86400);
+            $notifications->sendOnce($booking, MailType::RequestReceived);
+
+            return redirect()->to($booking->signedLink('bookings.confirmation'));
+        }
 
         // Made on the site: the dates are held while the guest pays. Bookings
         // from the admin or the API get no hold and never expire.

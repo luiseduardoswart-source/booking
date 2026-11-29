@@ -41,6 +41,8 @@ class StatsOverview extends StatsOverviewWidget
         $outstanding = Access::restrict(Booking::query())
             ->whereIn('status', [BookingStatus::New->value, BookingStatus::Pending->value, BookingStatus::Confirmed->value])
             ->whereIn('payment_status', [PaymentStatus::Unpaid->value, PaymentStatus::DownPaymentPaid->value])
+            // A request that is not accepted yet owes nothing.
+            ->whereNot(fn ($request) => $request->where('status', BookingStatus::Pending->value)->whereNotNull('request_expires_at'))
             // Paid amount per booking in the same query, not one query per booking.
             ->withSum(['payments as paid_cents' => fn ($payments) => $payments
                 ->where('status', PaymentTransactionStatus::Paid->value)

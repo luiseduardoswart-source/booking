@@ -17,7 +17,7 @@ class BookingNotifications implements ShouldHandleEventsAfterCommit
 {
     public function created(Booking $booking): void
     {
-        AdminNotifications::send(AdminNotification::NewBooking, $booking);
+        AdminNotifications::send($booking->awaitsApproval() ? AdminNotification::NewRequest : AdminNotification::NewBooking, $booking);
     }
 
     public function updated(Booking $booking): void

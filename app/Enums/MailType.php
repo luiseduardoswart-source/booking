@@ -16,6 +16,9 @@ enum MailType: string
     case IdentityReminder = 'identity_reminder';
     case IdentityCancelled = 'identity_cancelled';
     case UnfinishedBooking = 'unfinished_booking';
+    case RequestReceived = 'request_received';
+    case RequestAccepted = 'request_accepted';
+    case RequestDeclined = 'request_declined';
 
     public function label(): string
     {
@@ -32,6 +35,9 @@ enum MailType: string
             self::IdentityReminder => 'Identity check reminder',
             self::IdentityCancelled => 'Cancelled: no identity check',
             self::UnfinishedBooking => 'Booking not finished',
+            self::RequestReceived => 'Booking request received',
+            self::RequestAccepted => 'Booking request accepted',
+            self::RequestDeclined => 'Booking request declined',
         };
     }
 
@@ -55,6 +61,9 @@ enum MailType: string
             self::IdentityReminder => 'With the identity check after the payment: the number of days before its deadline set under Rules, if it has not been done yet',
             self::IdentityCancelled => 'With the identity check after the payment: when the booking is cancelled because it was not done by the deadline',
             self::UnfinishedBooking => 'Once, when a booking made on the site was not paid within the hour and its dates were given back, with a link to book the same dates again. Only while those dates are still free, and only if it is switched on here',
+            self::RequestReceived => 'Without a payment provider: right after the guest sends a booking request',
+            self::RequestAccepted => 'Without a payment provider: when you accept the request, with a link to your payment details',
+            self::RequestDeclined => 'Without a payment provider: when you decline the request, or do not answer it in time',
         };
     }
 }

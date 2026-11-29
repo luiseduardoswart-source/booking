@@ -23,6 +23,11 @@ class BookingPayController extends Controller
             abort(404);
         }
 
+        // A request that is not accepted yet: nothing to pay, the page says so.
+        if ($booking->awaitsApproval()) {
+            return redirect()->to($booking->signedLink('bookings.confirmation'));
+        }
+
         // ID check required and not done yet: that first, then on to this payment.
         if ($booking->identityStillMissingBeforePayment()) {
             return redirect()->to($booking->signedLink('identity.start', IdentityController::parameters($booking, $paymentType)));

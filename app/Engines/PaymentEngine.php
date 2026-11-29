@@ -11,7 +11,9 @@ use App\Enums\PaymentTransactionStatus;
 use App\Enums\PaymentType;
 use App\Models\Booking;
 use App\Models\Payment;
+use App\Payments\ManualProvider;
 use App\Payments\PaymentProvider;
+use App\Payments\PaymentProviders;
 use App\Payments\ProviderPaymentStatus;
 use App\Support\AdminNotifications;
 use App\Support\Money;
@@ -47,6 +49,10 @@ class PaymentEngine
             throw new NothingToPayException(__('This booking has been cancelled.'));
         }
 
+        if ($booking->awaitsApproval()) {
+            throw new NothingToPayException(__('This booking request has not been accepted yet.'));
+        }
+
         // Deposit right after booking: it goes along with the first payment of
         // the stay, in one checkout. Its own open links then expire too, so the
         // guest cannot pay the deposit twice.
@@ -72,6 +78,8 @@ class PaymentEngine
 
         $existing = $open->first(
             fn (Payment $payment): bool => $payment->type === $type
+                // Not a link of before the owner changed to or from bank transfer.
+                && $payment->provider === $this->provider->name()
                 && $payment->amount_cents === $amountCents
                 && (int) $payment->deposit_part_cents === $depositPartCents
         );
@@ -93,7 +101,8 @@ class PaymentEngine
                 'amount_cents' => $amountCents,
                 'deposit_part_cents' => $depositPartCents,
                 'provider' => $this->provider->name(),
-                'test_mode' => $this->provider->isTestMode(),
+                // By bank transfer only the owner knows whether it was a test.
+                'test_mode' => $this->provider instanceof ManualProvider ? null : $this->provider->isTestMode(),
                 'description' => $depositPartCents > 0
                     ? "{$booking->paymentKind($type)} + ".PaymentType::Deposit->label()." {$booking->booking_number}"
                     : "{$booking->paymentKind($type)} {$booking->booking_number}",
@@ -114,8 +123,27 @@ class PaymentEngine
     }
 
     /**
+     * The provider that handles this payment: the current one, except when
+     * the owner changed to or from bank transfer since. A bank transfer can
+     * never be looked up or refunded at Mollie or Stripe, and the other way
+     * round: without this a card refund would only be written down.
+     */
+    private function providerOf(Payment $payment): PaymentProvider
+    {
+        return $this->crossesBankTransfer($payment)
+            ? PaymentProviders::named($payment->provider)
+            : $this->provider;
+    }
+
+    private function crossesBankTransfer(Payment $payment): bool
+    {
+        return $payment->isManual() !== ($this->provider->name() === ManualProvider::NAME);
+    }
+
+    /**
      * The open links of this provider that, according to the provider, can still
-     * be paid. If a link is unknown there (e.g. after changing a key),
+     * be paid, and those of before a change to or from bank transfer. If a
+     * link is unknown there (e.g. after changing a key),
      * it does not count: that must not stand in the way of a new link.
      *
      * @param  PaymentType[]  $types
@@ -125,7 +153,7 @@ class PaymentEngine
     {
         return $booking->openPayments()
             ->whereIn('type', $types)
-            ->where('provider', $this->provider->name())
+            ->filter(fn (Payment $payment): bool => $payment->provider === $this->provider->name() || $this->crossesBankTransfer($payment))
             ->filter(function (Payment $payment): bool {
                 try {
                     return $this->syncFromProvider($payment)->status === PaymentTransactionStatus::Open;
@@ -165,7 +193,7 @@ class PaymentEngine
     private function letsExpire(Payment $payment): void
     {
         try {
-            $this->provider->cancel($payment);
+            $this->providerOf($payment)->cancel($payment);
             $payment->update(['status' => PaymentTransactionStatus::Cancelled]);
         } catch (Throwable $e) {
             report($e);
@@ -185,6 +213,11 @@ class PaymentEngine
      */
     public function checkoutOrConfirmationUrl(Booking $booking): string
     {
+        // Not accepted yet: nothing to pay, but certainly no booking that stands.
+        if ($booking->awaitsApproval()) {
+            return $booking->signedLink('bookings.confirmation');
+        }
+
         try {
             $checkoutUrl = $this->createPayment($booking, PaymentType::DownPayment)->checkout_url;
 
@@ -240,7 +273,8 @@ class PaymentEngine
      */
     public function syncFromProvider(Payment $payment): Payment
     {
-        $providerStatus = $this->provider->status($payment);
+        $provider = $this->providerOf($payment);
+        $providerStatus = $provider->status($payment);
 
         $newStatus = match ($providerStatus) {
             ProviderPaymentStatus::Paid => PaymentTransactionStatus::Paid,
@@ -263,16 +297,41 @@ class PaymentEngine
         // Extra check: only counts as paid if the provider reports the same
         // amount in the same currency as we created. If not,
         // the payment stays as is and the admin has to look.
-        if ($newStatus === PaymentTransactionStatus::Paid && ! $this->provider->amountIsCorrect($payment)) {
+        if ($newStatus === PaymentTransactionStatus::Paid && ! $provider->amountIsCorrect($payment)) {
             Log::critical('Paid amount differs from the payment; not processed as paid', [
                 'payment_id' => $payment->id,
                 'booking_id' => $payment->booking_id,
-                'provider' => $this->provider->name(),
+                'provider' => $provider->name(),
             ]);
 
             return $payment;
         }
 
+        return $this->process($payment, $newStatus);
+    }
+
+    /**
+     * The owner records that a bank transfer has arrived in full. From there
+     * on it is a payment like any other: it confirms the booking, and the
+     * guest gets the confirmation with the receipt. Locked, so a double
+     * click does not process it twice.
+     */
+    public function markReceived(Payment $payment): Payment
+    {
+        return DB::transaction(function () use ($payment): Payment {
+            $payment = Payment::query()->lockForUpdate()->findOrFail($payment->id);
+
+            if (! $payment->canBeMarkedReceived()) {
+                throw new InvalidArgumentException(__('Only an open bank transfer can be recorded as received.'));
+            }
+
+            return $this->process($payment, PaymentTransactionStatus::Paid);
+        });
+    }
+
+    /** Store the new status of a payment and do what follows from it. */
+    private function process(Payment $payment, PaymentTransactionStatus $newStatus): Payment
+    {
         $payment->status = $newStatus;
 
         if ($newStatus === PaymentTransactionStatus::Paid && $payment->paid_at === null) {
@@ -361,7 +420,8 @@ class PaymentEngine
             throw new InvalidArgumentException(__('At most :amount of this payment can still be refunded.', ['amount' => Money::format($maximum, $payment->booking?->currency)]));
         }
 
-        $refundId = $this->provider->refund($payment, $amountCents);
+        $provider = $this->providerOf($payment);
+        $refundId = $provider->refund($payment, $amountCents);
 
         return Payment::create([
             'booking_id' => $payment->booking_id,
@@ -369,7 +429,7 @@ class PaymentEngine
             'status' => PaymentTransactionStatus::Refunded,
             'amount_cents' => $amountCents,
             'deposit_part_cents' => $deposit ? $amountCents : 0,
-            'provider' => $this->provider->name(),
+            'provider' => $provider->name(),
             'test_mode' => $payment->test_mode,
             'provider_payment_id' => $refundId,
             'refunded_payment_id' => $payment->id,
@@ -392,7 +452,7 @@ class PaymentEngine
     private function followReturnsOutsideTheSite(Payment $payment): void
     {
         try {
-            $returned = $this->provider->returnedCents($payment);
+            $returned = $this->providerOf($payment)->returnedCents($payment);
         } catch (Throwable $e) {
             report($e); // the next webhook asks again
 
@@ -425,7 +485,7 @@ class PaymentEngine
                 'deposit_part_cents' => $payment->type === PaymentType::Deposit
                     ? $outside
                     : max(0, $outside - $payment->stayRefundableCents()),
-                'provider' => $this->provider->name(),
+                'provider' => $this->providerOf($payment)->name(),
                 'test_mode' => $payment->test_mode,
                 'refunded_payment_id' => $payment->id,
                 'description' => "Returned outside the website: {$payment->description}",

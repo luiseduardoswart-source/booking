@@ -1,6 +1,6 @@
-<x-site-layout :title="__('Complete your booking')" :property="$property">
+<x-site-layout :title="$byRequest ? __('Request to book') : __('Complete your booking')" :property="$property">
     <div class="mx-auto max-w-4xl px-4 py-12 sm:px-6">
-        <h1 class="text-3xl font-bold text-stone-900">{{ __('Complete your booking') }}</h1>
+        <h1 class="text-3xl font-bold text-stone-900">{{ $byRequest ? __('Request to book') : __('Complete your booking') }}</h1>
 
         <div class="mt-8 grid gap-8 md:grid-cols-5">
             {{-- Guest details --}}
@@ -102,14 +102,20 @@
                 <button type="submit"
                         class="w-full rounded-xl button-accent bg-gradient-to-r from-rose-600 to-pink-600 px-4 py-3 font-semibold text-white transition hover:from-rose-700 hover:to-pink-700">
                     @php($depositNow = $property->depositAtBooking() ? $quote->depositCents : 0)
-                    @if ($quote->downPaymentCents < $quote->totalCents)
+                    @if ($byRequest)
+                        {{ __('Send booking request') }}
+                    @elseif ($quote->downPaymentCents < $quote->totalCents)
                         {{ __('Confirm and pay down payment (:amount)', ['amount' => \App\Support\Money::format($quote->downPaymentCents + $depositNow, $quote->currency)]) }}
                     @else
                         {{ __('Confirm and pay (:amount)', ['amount' => \App\Support\Money::format($quote->totalCents + $depositNow, $quote->currency)]) }}
                     @endif
                 </button>
                 <p class="text-center text-xs text-stone-400">
-                    {{ __('You will be redirected to our secure payment environment.') }}
+                    @if ($byRequest)
+                        {{ trans_choice('{1} You do not pay anything yet. We answer within 1 hour; after that you receive how to pay.|[2,*] You do not pay anything yet. We answer within :count hours; after that you receive how to pay.', \App\Payments\ManualProvider::requestHours()) }}
+                    @else
+                        {{ __('You will be redirected to our secure payment environment.') }}
+                    @endif
                 </p>
             </form>
 
@@ -138,13 +144,15 @@
                                 <dt>{{ __('Deposit (separate)') }}</dt>
                                 <dd>{{ \App\Support\Money::format($quote->depositCents, $quote->currency) }}</dd>
                             </div>
-                            {{-- Deposit right after booking: paid in the same checkout as the stay. --}}
-                            @if ($property->depositAtBooking())
-                                <div class="flex justify-between border-t border-stone-200 pt-2 font-semibold">
-                                    <dt>{{ __('To pay now') }}</dt>
-                                    <dd>{{ \App\Support\Money::format(min($quote->downPaymentCents, $quote->totalCents) + $quote->depositCents, $quote->currency) }}</dd>
-                                </div>
-                            @endif
+                        @endif
+                        {{-- A deposit right after booking is paid in the same checkout as the stay. The
+                             button to pay says the amount too; the button to send a request does not. --}}
+                        @php($firstPayment = min($quote->downPaymentCents, $quote->totalCents) + $depositNow)
+                        @if ($depositNow > 0 || ($byRequest && $firstPayment > 0))
+                            <div class="flex justify-between gap-4 border-t border-stone-200 pt-2 font-semibold">
+                                <dt>{{ $byRequest ? __('To pay after we accept') : __('To pay now') }}</dt>
+                                <dd class="shrink-0">{{ \App\Support\Money::format($firstPayment, $quote->currency) }}</dd>
+                            </div>
                         @endif
                     </dl>
 
@@ -152,7 +160,9 @@
                     @if ($quote->depositCents > 0)
                         @php($depositAmount = \App\Support\Money::format($quote->depositCents, $quote->currency))
                         <p class="mt-4 rounded-lg bg-stone-50 p-3 text-xs text-stone-600">
-                            @if ($property->depositAtBooking())
+                            @if ($property->depositAtBooking() && $byRequest)
+                                {{ __('The deposit of :amount is not part of the price, but you pay it together with your first payment. You get it back after your stay.', ['amount' => $depositAmount]) }}
+                            @elseif ($property->depositAtBooking())
                                 {{ __('The deposit of :amount is not part of the price, but you pay it now together with your booking. You get it back after your stay.', ['amount' => $depositAmount]) }}
                             @else
                                 {{ trans_choice('{0} The deposit of :amount is not part of the price. You pay it separately on the day of arrival and get it back after your stay.|{1} The deposit of :amount is not part of the price. You pay it separately, 1 day before arrival, and get it back after your stay.|[2,*] The deposit of :amount is not part of the price. You pay it separately, :count days before arrival, and get it back after your stay.', (int) $property->effective('deposit_days_before_arrival'), ['amount' => $depositAmount]) }}

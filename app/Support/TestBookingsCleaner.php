@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Booking;
 use App\Models\Payment;
+use App\Payments\ManualProvider;
 use App\Models\Review;
 use App\Models\Setting;
 use Illuminate\Support\Collection;
@@ -43,10 +44,17 @@ class TestBookingsCleaner
             ->get();
     }
 
-    /** Payments from before the test key was remembered; only the owner knows. */
+    /**
+     * Only the owner knows whether these were tests: payments from before the
+     * test key was remembered, and bank transfers recorded as received. A
+     * transfer that never arrived moved no money.
+     */
     public function unknownPayments(): Collection
     {
-        return Payment::query()->with('booking:id,booking_number')->whereNull('test_mode')->get();
+        return Payment::query()->with('booking:id,booking_number')
+            ->whereNull('test_mode')
+            ->where(fn ($query) => $query->where('provider', '!=', ManualProvider::NAME)->orWhereNotNull('paid_at'))
+            ->get();
     }
 
     public function clear(): void
